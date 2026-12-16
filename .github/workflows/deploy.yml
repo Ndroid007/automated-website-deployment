@@ -1,0 +1,75 @@
+
+name: Automated Website Deployment
+
+# Events that trigger this workflow
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+    branches:
+      - main
+
+# Permissions required by the workflow
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Prevent overlapping deployments
+concurrency:
+  group: github-pages
+  cancel-in-progress: true
+
+jobs:
+
+  # CI JOB
+  build:
+    name: Validate Website
+    runs-on: ubuntu-latest
+
+    steps:
+
+      # Step 1: Checkout repository
+      - name: Checkout source code
+        uses: actions/checkout@v4
+
+      # Step 2: Set executable permission
+      - name: Make validation script executable
+        run: chmod +x scripts/validate.sh
+
+      # Step 3: Run validation
+      - name: Validate website
+        run: ./scripts/validate.sh
+
+      # Step 4: Configure GitHub Pages
+      - name: Setup GitHub Pages
+        uses: actions/configure-pages@v5
+
+      # Step 5: Upload website as an artifact
+      - name: Upload website artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ./src
+
+  # CD JOB
+  deploy:
+    name: Deploy Website
+    needs: build
+
+    # Only deploy on push to main, not on pull requests
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+
+    runs-on: ubuntu-latest
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+
+      # Deploy the uploaded artifact
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
